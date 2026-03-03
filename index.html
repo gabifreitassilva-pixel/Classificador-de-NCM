@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Auditor Fiscal Sênior - Inteligência Multi-Estados</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    
+    <!-- FontAwesome (Ícones) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- SheetJS (Biblioteca para ler Excel) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+    <style>
+        body { font-family: 'Urbanist', sans-serif; }
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* Estilo para as notificações Toast */
+        .toast-enter { animation: slideInRight 0.3s ease-out forwards; }
+        .toast-leave { animation: fadeOut 0.3s ease-in forwards; }
+        @keyframes slideInRight { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+    </style>
+</head>
+<body class="min-h-screen bg-[#f8fafc] text-slate-900">
+
+    <!-- CONTAINER DE TOASTS (Notificações) -->
+    <div id="toastContainer" class="fixed top-5 right-5 z-[300] flex flex-col gap-3 pointer-events-none"></div>
+
+    <!-- MODAL CONFIGURAÇÃO DE LEIS -->
+    <div id="settingsModal" class="fixed inset-0 bg-slate-900/60 z-[100] flex items-center justify-center p-4 backdrop-blur-sm hidden">
+        <div class="bg-white w-full max-w-4xl rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col md:flex-row h-[75vh] border-4 border-indigo-100">
+            <div class="w-full md:w-56 bg-slate-50 border-r overflow-y-auto p-4 space-y-1" id="ufListContainer">
+                <h3 class="font-black text-slate-400 text-[10px] uppercase tracking-widest mb-4 px-2">Configurar Base Legal</h3>
+                <!-- Botões gerados via JS -->
+            </div>
+            
+            <div class="flex-1 flex flex-col bg-white">
+                <div class="p-8 border-b flex justify-between items-center">
+                    <div>
+                        <h3 class="font-black text-xl text-slate-800 tracking-tighter" id="editingStateTitle">Legislação Aplicada: SP</h3>
+                    </div>
+                    <button onclick="toggleSettings(false)" class="p-2 hover:bg-slate-100 rounded-full transition-colors"><i class="fa-solid fa-xmark text-xl"></i></button>
+                </div>
+                <div class="flex-1 p-8 space-y-4 overflow-y-auto">
+                    <div class="grid grid-cols-3 gap-4">
+                        <label class="flex items-center justify-center gap-3 p-4 bg-orange-50 border-2 border-dashed border-orange-200 rounded-2xl cursor-pointer hover:bg-orange-100 transition-all text-orange-700 font-black text-[10px] uppercase">
+                            <i class="fa-solid fa-file-pdf text-xl"></i> Importar PDF
+                            <input type="file" accept=".pdf" id="pdfUploadInput" class="hidden" />
+                        </label>
+                        <label class="flex items-center justify-center gap-3 p-4 bg-emerald-50 border-2 border-dashed border-emerald-200 rounded-2xl cursor-pointer hover:bg-emerald-100 transition-all text-emerald-700 font-black text-[10px] uppercase tracking-widest text-center">
+                            <i class="fa-solid fa-file-excel text-xl"></i> Importar Excel
+                            <input type="file" accept=".xlsx, .xls" id="excelUploadInput" class="hidden" />
+                        </label>
+                        <label class="flex items-center justify-center gap-3 p-4 bg-indigo-50 border-2 border-dashed border-indigo-200 rounded-2xl cursor-pointer hover:bg-indigo-100 transition-all text-indigo-700 font-black text-[10px] uppercase tracking-widest">
+                            <i class="fa-solid fa-file-lines text-xl"></i> Importar Texto
+                            <input type="file" accept=".txt" id="txtUploadInput" class="hidden" />
+                        </label>
+                    </div>
+                    
+                    <div id="pdfStatusMsg" class="bg-blue-50 text-blue-700 p-4 rounded-xl flex items-center justify-between text-xs font-bold border border-blue-100 hidden">
+                        <div class="flex items-center gap-2">
+                            <i class="fa-solid fa-circle-check"></i> Base PDF ativa para IA.
+                        </div>
+                        <a id="viewPdfBtn" href="#" target="_blank" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-all shadow-sm flex items-center gap-2">
+                            <i class="fa-solid fa-eye"></i> Visualizar PDF
+                        </a>
+                    </div>
+
+                    <textarea id="tempLawText" class="w-full h-48 border-2 border-slate-100 rounded-2xl p-6 text-sm font-mono focus:ring-4 focus:ring-indigo-500/10 outline-none bg-slate-50" placeholder="A IA lerá os dados aqui inseridos prioritariamente para realizar as conferências de NCM e ST..."></textarea>
+                </div>
+                <div class="p-6 bg-slate-50 flex justify-end gap-3">
+                    <button onclick="saveStateLaw()" class="bg-indigo-600 text-white px-8 py-3 rounded-2xl font-black flex items-center gap-3 hover:bg-indigo-700 transition-all shadow-md">
+                        <i class="fa-solid fa-floppy-disk"></i> SALVAR REGRAS
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- HEADER FIXO -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-50 px-8 py-4 shadow-sm">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-3 cursor-pointer" onclick="switchTab('main')">
+                <div class="bg-indigo-600 p-2 rounded-xl text-white w-10 h-10 flex items-center justify-center">
+                    <i class="fa-solid fa-database text-xl"></i>
+                </div>
+                <h1 class="text-2xl font-black text-slate-900 tracking-tighter">
+                    AUDITOR <span class="text-indigo-600 uppercase">Sênior</span>
+                </h1>
+            </div>
+            
+            <div class="flex gap-4">
+                <button onclick="switchTab('history')" id="btnTabHistory" class="flex items-center gap-2 bg-slate-50 px-5 py-2.5 rounded-2xl text-slate-600 font-bold hover:bg-slate-100 transition-all text-sm border border-slate-200">
+                    <i class="fa-solid fa-clock-rotate-left"></i> Histórico
+                </button>
+                <button onclick="toggleSettings(true)" class="flex items-center gap-2 bg-slate-100 px-5 py-2.5 rounded-2xl text-slate-600 font-bold hover:bg-indigo-50 hover:text-indigo-600 transition-all text-sm">
+                    <i class="fa-solid fa-gear"></i> Gestão de Leis
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ÁREA PRINCIPAL (AUDITORIA) -->
+    <main id="view-main" class="max-w-7xl mx-auto p-4 md:p-8 space-y-8 pb-32">
+        
+        <!-- PASSO 1: CONFIGURAÇÃO -->
+        <div id="step-config" class="space-y-8 transition-opacity duration-500">
+            <section class="bg-white p-8 rounded-[2.5rem] shadow-xl border border-slate-100">
+                <div class="flex items-center justify-between mb-6 border-b pb-4">
+                    <div class="flex items-center gap-3">
+                        <i class="fa-solid fa-industry text-indigo-500 text-2xl"></i>
+                        <h2 class="font-black text-xl text-slate-800 tracking-tight">Perfil de Auditoria</h2>
+                    </div>
+                </div>
+                
+                <div class="grid md:grid-cols-5 gap-6">
+                    <div class="space-y-1 col-span-2">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest text-indigo-500">Nome da Empresa (Cliente)</label>
+                        <input type="text" id="companyName" placeholder="Ex: Comercial Silva LTDA" class="w-full border-2 border-indigo-100 rounded-xl p-3 bg-indigo-50/30 text-sm font-black text-indigo-900 outline-none focus:border-indigo-500 transition-all">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Regime Fiscal</label>
+                        <select id="taxRegime" class="w-full border-2 border-slate-50 rounded-xl p-3 bg-slate-50 text-sm font-bold outline-none focus:border-indigo-500 transition-all">
+                            <option value="lucro-presumido">Lucro Presumido</option>
+                            <option value="simples-nacional" selected>Simples Nacional</option>
+                        </select>
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Origem</label>
+                        <select id="originUf" class="w-full border-2 border-slate-50 rounded-xl p-3 bg-slate-50 text-sm font-bold outline-none"></select>
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest text-indigo-500">Destino</label>
+                        <select id="destUf" class="w-full border-2 border-indigo-50 rounded-xl p-3 bg-indigo-50/30 text-sm font-black text-indigo-700 outline-none"></select>
+                    </div>
+                </div>
+                <div class="mt-6 flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-100 w-64">
+                    <span class="text-xs font-bold text-slate-600">A empresa é Indústria?</span>
+                    <input type="checkbox" id="isIndustry" class="w-5 h-5 rounded text-indigo-600 cursor-pointer"/>
+                </div>
+            </section>
+
+            <!-- IMPORTAÇÃO -->
+            <section class="bg-indigo-600 rounded-[3rem] p-12 flex flex-col items-center text-center shadow-2xl shadow-indigo-100 relative overflow-hidden group">
+                <div class="absolute top-0 right-0 p-8 opacity-10 group-hover:scale-125 transition-transform duration-1000 pointer-events-none">
+                    <i class="fa-solid fa-database" style="font-size: 200px;"></i>
+                </div>
+                <div class="w-20 h-20 bg-white/10 rounded-3xl flex items-center justify-center text-white mb-6 backdrop-blur-md border border-white/20">
+                    <i class="fa-solid fa-cloud-arrow-up text-4xl"></i>
+                </div>
+                <h3 class="text-3xl font-black text-white mb-2 tracking-tighter">Auditar Lote de Cadastro</h3>
+                <p class="text-indigo-100 mb-10 max-w-sm font-bold text-sm leading-relaxed">Arraste seu arquivo CSV (Formato: NCM;Descrição).</p>
+                
+                <div class="flex flex-col sm:flex-row gap-4 z-10">
+                    <button onclick="downloadTemplate()" class="px-8 py-4 bg-indigo-700/50 rounded-2xl text-white font-black text-xs flex items-center gap-3 hover:bg-indigo-700 transition-all border border-white/10">
+                        <i class="fa-solid fa-file-csv text-lg"></i> MODELO CSV
+                    </button>
+                    <div class="relative">
+                        <input type="file" accept=".csv" id="csvFileInput" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
+                        <div class="bg-white text-indigo-700 px-12 py-4 rounded-2xl font-black text-base shadow-xl hover:scale-105 active:scale-95 transition-all flex items-center justify-center h-full cursor-pointer">
+                            IMPORTAR PLANILHA
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- PASSO 2: REVIEW PRÉ-AUDITORIA -->
+        <div id="step-review" class="bg-white rounded-[2.5rem] shadow-xl border-4 border-white overflow-hidden hidden">
+            <div class="p-8 bg-slate-50 border-b flex justify-between items-center">
+                <div>
+                    <h2 class="text-2xl font-black text-slate-800 tracking-tighter">Review de Dados (<span id="reviewCount">0</span>)</h2>
+                    <p class="text-xs text-slate-400 font-black uppercase tracking-widest">Empresa: <span id="reviewCompanyLabel" class="text-indigo-600"></span> | Rota: <span id="reviewRouteLabel"></span></p>
+                </div>
+                <button onclick="processBatch()" class="bg-indigo-600 text-white px-10 py-4 rounded-2xl font-black flex items-center gap-3 hover:bg-indigo-700 shadow-xl transition-all scale-105">
+                    <i class="fa-solid fa-microchip text-xl"></i> DISPARAR AUDITORIA
+                </button>
+            </div>
+            <div class="max-h-[50vh] overflow-y-auto no-scrollbar">
+                <table class="w-full text-left">
+                    <thead class="sticky top-0 bg-white border-b z-10">
+                        <tr class="text-slate-400 font-black uppercase text-[10px] tracking-widest">
+                            <th class="p-6 border-r w-40 text-center">NCM Informado</th>
+                            <th class="p-6">Descrição do Produto</th>
+                        </tr>
+                    </thead>
+                    <tbody id="reviewTableBody" class="divide-y divide-slate-100">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- PASSO 3: RESULTADOS -->
+        <div id="step-results" class="space-y-6 pb-20 hidden">
+            <div class="flex flex-col md:flex-row justify-between items-center bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-100 gap-4">
+                <div>
+                    <h2 class="text-3xl font-black text-slate-900 tracking-tighter">Relatório Consolidado</h2>
+                    <p id="resultsRegimeLabel" class="text-slate-400 font-black text-[10px] uppercase tracking-widest mt-1"></p>
+                </div>
+                <div class="flex flex-wrap gap-3">
+                    <button onclick="resetApp()" class="px-6 py-3 bg-slate-50 rounded-2xl font-black text-xs text-slate-500 hover:text-slate-700 transition-all border border-slate-200">NOVA</button>
+                    <button onclick="saveAuditToHistory()" class="bg-indigo-50 text-indigo-700 px-6 py-3 rounded-2xl font-black text-xs flex items-center gap-2 hover:bg-indigo-100 transition-all border border-indigo-200">
+                        <i class="fa-solid fa-bookmark"></i> SALVAR PESQUISA
+                    </button>
+                    <button onclick="downloadFinalCSV()" class="bg-emerald-600 text-white px-8 py-3 rounded-2xl font-black text-xs flex items-center gap-2 shadow-xl hover:bg-emerald-700 transition-all">
+                        <i class="fa-solid fa-download"></i> EXPORTAR EXCEL
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-[2.5rem] shadow-2xl border border-slate-200 overflow-hidden w-full">
+                <table class="w-full table-fixed text-[10px] text-left border-collapse">
+                    <thead id="resultsTableHead"></thead>
+                    <tbody id="resultsTableBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- ÁREA DO HISTÓRICO -->
+    <main id="view-history" class="max-w-7xl mx-auto p-4 md:p-8 space-y-8 pb-32 hidden">
+        <div class="flex justify-between items-end">
+            <div>
+                <h2 class="text-4xl font-black text-slate-900 tracking-tighter">Histórico de Auditorias</h2>
+                <p class="text-slate-500 font-bold mt-2">Consultas salvas agrupadas por Empresa.</p>
+            </div>
+            <button onclick="clearHistory()" class="text-xs font-bold text-red-500 hover:text-red-700 underline">Limpar Todo o Histórico</button>
+        </div>
+        
+        <div id="historyCardsContainer" class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- Cards de Histórico injetados via JS -->
+        </div>
+
+        <!-- Container para mostrar resultados de um item do histórico -->
+        <div id="historyDetailView" class="hidden mt-10 bg-white rounded-[2.5rem] shadow-2xl border border-slate-200 overflow-hidden w-full">
+            <div class="p-6 bg-slate-800 flex justify-between items-center text-white">
+                <div>
+                    <h3 id="hdCompanyName" class="font-black text-xl"></h3>
+                    <p id="hdDetails" class="text-xs font-bold text-slate-400"></p>
+                </div>
+                <button onclick="closeHistoryDetail()" class="bg-white/10 hover:bg-white/20 p-2 rounded-xl transition-all"><i class="fa-solid fa-xmark"></i> Fechar</button>
+            </div>
+            <table class="w-full table-fixed text-[10px] text-left border-collapse">
+                <thead id="hdTableHead"></thead>
+                <tbody id="hdTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+        </div>
+    </main>
+
+    <!-- PAINEL DE BACKGROUND / PROGRESSO -->
+    <div id="progressPanel" class="fixed bottom-8 right-8 z-[200] transition-all duration-500 hidden">
+        <div id="progressPanelInner" class="bg-white p-8 rounded-[2.5rem] shadow-[0_20px_50px_rgba(0,0,0,0.3)] border-8 border-white w-96 relative overflow-hidden text-center transition-all">
+            <div class="absolute top-0 left-0 w-full h-2 bg-slate-100">
+                <div id="progressBar" class="h-full bg-indigo-600 transition-all duration-500" style="width: 0%"></div>
+            </div>
+            <button onclick="toggleMinimizeProgress()" class="absolute top-4 right-4 p-2 hover:bg-slate-100 rounded-full text-slate-400">
+                <i id="minMaxIcon" class="fa-solid fa-compress"></i>
+            </button>
+            <div id="progressMaximized">
+                <div class="relative mb-6 mt-4">
+                    <div class="w-16 h-16 border-[6px] border-slate-50 rounded-full mx-auto"></div>
+                    <div class="absolute top-0 left-1/2 -translate-x-1/2 w-16 h-16 border-[6px] border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+                    <div class="absolute inset-0 flex items-center justify-center">
+                        <i class="fa-solid fa-magnifying-glass text-indigo-600 text-xl"></i>
+                    </div>
+                </div>
+                <h3 class="text-xl font-black text-slate-800 mb-2 uppercase tracking-tighter">Analisando Conformidade</h3>
+                <div class="w-full space-y-4">
+                    <div class="bg-slate-50 rounded-2xl p-4 border border-slate-100">
+                        <p id="progressCount" class="text-[9px] font-black text-indigo-500 uppercase tracking-widest mb-1">Processando 0 / 0</p>
+                        <p id="progressItemName" class="font-black text-slate-800 text-xs truncate">Aguardando...</p>
+                        <div class="flex items-center justify-center gap-2 text-[10px] font-bold text-slate-500 mt-2">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                            ROTA: <span id="progressState">--</span>
+                        </div>
+                    </div>
+                </div>
+                <button onclick="stopAuditProcess()" class="mt-6 bg-red-50 text-red-600 px-6 py-2 rounded-xl font-black text-[10px] flex items-center gap-2 hover:bg-red-100 mx-auto uppercase border border-red-100 transition-all">
+                    <i class="fa-solid fa-stop"></i> Interromper
+                </button>
+            </div>
+            <div id="progressMinimized" class="hidden items-center gap-3 py-1 px-4 justify-center">
+                <div class="w-2 h-2 bg-indigo-600 rounded-full animate-ping"></div>
+                <span id="progressMinText" class="text-[10px] font-black uppercase text-slate-600 tracking-widest">Auditando (0/0)</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // API KEY - Configurada para execução estática (Adicione a sua chave caso vá usar fora deste ambiente de testes)
+        const apiKey = ""; 
+
+        // --- VARIÁVEIS GLOBAIS ---
+        const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
+        
+        let products = [];
+        let results = [];
+        let stopProcessingFlag = false;
+        let isMinimized = false;
+        
+        // Estado da Sessão Atual
+        let currentConfig = {
+            company: "",
+            taxRegime: "simples-nacional",
+            isIndustry: false,
+            origin: "SP",
+            dest: "TODOS"
+        };
+
+        // Base de Leis
+        let lawsByState = { 
+            'FEDERAL': "Considere as regras gerais do PIS/COFINS e IPI baseadas na TIPI.",
+            'TIPI': "" 
+        };
+        let pdfDataByState = {};
+        let pdfUrlByState = {};
+        let editingState = 'FEDERAL';
+
+        // Histórico (localStorage)
+        let auditHistory = JSON.parse(localStorage.getItem('auditorFiscalHistory')) || [];
+
+        // --- INICIALIZAÇÃO ---
+        window.addEventListener('DOMContentLoaded', () => {
+            populateUfDropdowns();
+            populateModalUfs();
+            renderHistoryCards();
+            
+            document.getElementById('csvFileInput').addEventListener('change', handleFileUpload);
+            document.getElementById('pdfUploadInput').addEventListener('change', handlePdfUpload);
+            document.getElementById('txtUploadInput').addEventListener('change', handleTxtUpload);
+            document.getElementById('excelUploadInput').addEventListener('change', handleExcelUpload);
+        });
+
+        // --- SISTEMA DE TOASTS ---
+        function showToast(msg, type = "success") {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            
+            let colors = type === "success" ? "bg-emerald-600 border-emerald-500" : type === "error" ? "bg-red-600 border-red-500" : "bg-indigo-600 border-indigo-500";
+            let icon = type === "success" ? "fa-check" : type === "error" ? "fa-triangle-exclamation" : "fa-info";
+
+            toast.className = `toast-enter flex items-center gap-3 px-6 py-4 rounded-2xl shadow-2xl text-white font-black text-sm border-2 ${colors}`;
+            toast.innerHTML = `<div class="bg-white/20 w-8 h-8 flex items-center justify-center rounded-full"><i class="fa-solid ${icon}"></i></div> <span>${msg}</span>`;
+            
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.classList.replace('toast-enter', 'toast-leave');
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        // --- NAVEGAÇÃO ---
+        window.switchTab = (tab) => {
+            if (tab === 'main') {
+                document.getElementById('view-main').classList.remove('hidden');
+                document.getElementById('view-history').classList.add('hidden');
+                document.getElementById('btnTabHistory').classList.replace('bg-indigo-50', 'bg-slate-50');
+                document.getElementById('btnTabHistory').classList.replace('text-indigo-600', 'text-slate-600');
+            } else {
+                document.getElementById('view-main').classList.add('hidden');
+                document.getElementById('view-history').classList.remove('hidden');
+                document.getElementById('btnTabHistory').classList.replace('bg-slate-50', 'bg-indigo-50');
+                document.getElementById('btnTabHistory').classList.replace('text-slate-600', 'text-indigo-600');
+                renderHistoryCards();
+                closeHistoryDetail();
+            }
+        };
+
+        window.setStep = (step) => {
+            document.getElementById('step-config').classList.toggle('hidden', step !== 'config');
+            document.getElementById('step-review').classList.toggle('hidden', step !== 'review');
+            document.getElementById('step-results').classList.toggle('hidden', step !== 'results');
+        };
+
+        window.resetApp = () => {
+            products = [];
+            results = [];
+            document.getElementById('csvFileInput').value = "";
+            setStep('config');
+        };
+
+        // --- HISTÓRICO ---
+        window.saveAuditToHistory = () => {
+            if (results.length === 0) return;
+            const newAudit = {
+                id: Date.now(),
+                date: new Date().toLocaleDateString('pt-BR') + ' às ' + new Date().toLocaleTimeString('pt-BR'),
+                company: currentConfig.company || "Empresa Não Informada",
+                config: { ...currentConfig },
+                results: results
+            };
+            auditHistory.unshift(newAudit);
+            localStorage.setItem('auditorFiscalHistory', JSON.stringify(auditHistory));
+            showToast("Pesquisa salva no histórico!");
+        };
+
+        function renderHistoryCards() {
+            const container = document.getElementById('historyCardsContainer');
+            if (auditHistory.length === 0) {
+                container.innerHTML = `<div class="col-span-full text-center text-slate-400 font-bold py-10">Nenhuma pesquisa salva ainda.</div>`;
+                return;
+            }
+
+            container.innerHTML = auditHistory.map(audit => `
+                <div class="bg-white border-2 border-slate-100 rounded-3xl p-6 shadow-sm hover:shadow-xl hover:border-indigo-100 transition-all cursor-pointer group" onclick="openHistoryDetail(${audit.id})">
+                    <div class="flex justify-between items-start mb-4">
+                        <div class="bg-indigo-50 text-indigo-600 w-12 h-12 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform">
+                            <i class="fa-solid fa-building text-xl"></i>
+                        </div>
+                        <span class="bg-slate-100 text-slate-500 px-3 py-1 rounded-xl text-[10px] font-black">${audit.date}</span>
+                    </div>
+                    <h3 class="font-black text-xl text-slate-800 truncate" title="${audit.company}">${audit.company}</h3>
+                    <p class="text-xs text-slate-400 font-bold mt-1">Rota: ${audit.config.origin} → ${audit.config.dest}</p>
+                    <div class="mt-6 flex justify-between items-center border-t border-slate-50 pt-4">
+                        <span class="text-xs font-black text-slate-500">${audit.results.length} Itens Auditados</span>
+                        <i class="fa-solid fa-arrow-right text-indigo-300 group-hover:text-indigo-600 transition-colors"></i>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        window.openHistoryDetail = (id) => {
+            const audit = auditHistory.find(a => a.id === id);
+            if (!audit) return;
+            
+            document.getElementById('hdCompanyName').innerText = audit.company;
+            document.getElementById('hdDetails').innerText = `Data: ${audit.date} | Regime: ${audit.config.taxRegime} | Indústria: ${audit.config.isIndustry ? 'Sim' : 'Não'}`;
+            
+            const thead = document.getElementById('hdTableHead');
+            const tbody = document.getElementById('hdTableBody');
+            
+            const isInd = audit.config.isIndustry;
+            const icmsLbl = audit.config.taxRegime === 'simples-nacional' ? 'CSOSN' : 'CST';
+            
+            thead.innerHTML = buildTableHeaderHTML(isInd, icmsLbl);
+            tbody.innerHTML = buildTableBodyHTML(audit.results, isInd);
+            
+            document.getElementById('historyDetailView').classList.remove('hidden');
+            document.getElementById('historyDetailView').scrollIntoView({ behavior: 'smooth' });
+        };
+
+        window.closeHistoryDetail = () => {
+            document.getElementById('historyDetailView').classList.add('hidden');
+        };
+
+        window.clearHistory = () => {
+            if(confirm("Tem certeza que deseja apagar todo o histórico?")) {
+                auditHistory = [];
+                localStorage.removeItem('auditorFiscalHistory');
+                renderHistoryCards();
+                closeHistoryDetail();
+                showToast("Histórico limpo.", "info");
+            }
+        };
+
+        // --- GESTÃO DE LEIS ---
+        window.toggleSettings = (show) => {
+            document.getElementById('settingsModal').classList.toggle('hidden', !show);
+            if (show) updateModalUI();
+        };
+
+        function populateUfDropdowns() {
+            const originSelect = document.getElementById('originUf');
+            const destSelect = document.getElementById('destUf');
+            const options = UFS.map(u => `<option value="${u}">${u}</option>`).join('');
+            originSelect.innerHTML = `<option value="TODOS">TODOS OS ESTADOS</option>` + options;
+            destSelect.innerHTML = `<option value="TODOS" selected>TODOS OS ESTADOS</option>` + options;
+            originSelect.value = 'SP';
+        }
+
+        function populateModalUfs() {
+            const container = document.getElementById('ufListContainer');
+            Array.from(container.children).forEach(c => { if(c.tagName === 'BUTTON' || c.tagName === 'DIV') c.remove(); });
+
+            const globalOptions = [
+                { id: 'FEDERAL', label: 'Legislação Federal', icon: 'fa-landmark' },
+                { id: 'TIPI', label: 'Tabela TIPI (NCM)', icon: 'fa-table-list' }
+            ];
+
+            globalOptions.forEach(opt => {
+                const btn = document.createElement('button');
+                const hasData = lawsByState[opt.id] || pdfDataByState[opt.id];
+                btn.className = `w-full flex items-center justify-between px-4 py-3 rounded-xl text-xs font-black transition-all mb-1 ${editingState === opt.id ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-600 hover:bg-slate-200'}`;
+                btn.onclick = () => { editingState = opt.id; populateModalUfs(); updateModalUI(); };
+                btn.innerHTML = `<div class="flex items-center gap-2"><i class="fa-solid ${opt.icon}"></i> <span>${opt.label}</span></div> ${hasData ? `<i class="fa-solid fa-circle-check ${editingState === opt.id ? 'text-white' : 'text-emerald-500'}"></i>` : ''}`;
+                container.appendChild(btn);
+            });
+
+            const divider = document.createElement('div');
+            divider.className = 'my-4 border-t border-slate-200';
+            container.appendChild(divider);
+
+            UFS.filter(u=>u!=='TODOS').forEach(uf => {
+                const btn = document.createElement('button');
+                const hasData = lawsByState[uf] || pdfDataByState[uf];
+                btn.className = `w-full flex items-center justify-between px-4 py-3 rounded-xl text-xs font-black transition-all mb-1 ${editingState === uf ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-600 hover:bg-slate-200'}`;
+                btn.onclick = () => { editingState = uf; populateModalUfs(); updateModalUI(); };
+                btn.innerHTML = `<span>Estado de ${uf}</span> ${hasData ? `<i class="fa-solid fa-circle-check ${editingState === uf ? 'text-white' : 'text-emerald-500'}"></i>` : ''}`;
+                container.appendChild(btn);
+            });
+        }
+
+        function updateModalUI() {
+            let titleStr = `Legislação Aplicada: ${editingState}`;
+            if (editingState === 'FEDERAL') titleStr = "Base Nacional: Legislação Federal";
+            if (editingState === 'TIPI') titleStr = "Base Nacional: Tabela TIPI";
+
+            document.getElementById('editingStateTitle').innerText = titleStr;
+            document.getElementById('tempLawText').value = lawsByState[editingState] || "";
+            
+            if (pdfDataByState[editingState]) {
+                document.getElementById('pdfStatusMsg').classList.remove('hidden');
+                document.getElementById('viewPdfBtn').href = pdfUrlByState[editingState] || "#";
+            } else {
+                document.getElementById('pdfStatusMsg').classList.add('hidden');
+            }
+        }
+
+        window.saveStateLaw = () => {
+            lawsByState[editingState] = document.getElementById('tempLawText').value;
+            populateModalUfs(); 
+            toggleSettings(false);
+            showToast(`Regras de ${editingState} salvas!`);
+        };
+
+        function handlePdfUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const fileUrl = URL.createObjectURL(file);
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const base64String = event.target.result.split(',')[1];
+                pdfDataByState[editingState] = base64String;
+                pdfUrlByState[editingState] = fileUrl;
+                updateModalUI();
+                populateModalUfs();
+                showToast(`PDF anexado para ${editingState}.`);
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function handleTxtUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                document.getElementById('tempLawText').value = event.target.result;
+                showToast("Texto importado com sucesso!");
+            };
+            reader.readAsText(file);
+        }
+
+        function handleExcelUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                try {
+                    const data = new Uint8Array(event.target.result);
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    const firstSheetName = workbook.SheetNames[0];
+                    const csv = XLSX.utils.sheet_to_csv(workbook.Sheets[firstSheetName]);
+                    const currentText = document.getElementById('tempLawText').value;
+                    document.getElementById('tempLawText').value = currentText + "\n\n--- DADOS DA PLANILHA EXCEL ---\n" + csv;
+                    showToast("Planilha convertida em regras com sucesso!");
+                } catch (err) {
+                    showToast("Erro ao ler o Excel.", "error");
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // --- ARQUIVOS E IMPORTAÇÃO PRINCIPAL ---
+        window.downloadTemplate = () => {
+            const csvContent = "NCM;Descricao\n85235210;Cartao Mifare 1K - ISO - 13,56mHz\n54023310;Cordao Personalizado\n85235290;CARTOES\n49119900;ADESIVO PERSONALIZADO";
+            const blob = new Blob(["\ufeff" + csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.setAttribute("download", "modelo_auditoria.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        };
+
+        function handleFileUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            // Grava variáveis do perfil atual
+            currentConfig.company = document.getElementById('companyName').value || "Empresa Não Informada";
+            currentConfig.origin = document.getElementById('originUf').value;
+            currentConfig.dest = document.getElementById('destUf').value;
+            currentConfig.taxRegime = document.getElementById('taxRegime').value;
+            currentConfig.isIndustry = document.getElementById('isIndustry').checked;
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const text = event.target.result;
+                const rows = text.split(/\r?\n/).filter(row => row.trim());
+                products = rows.slice(1).map((row, idx) => {
+                    let values = row.includes(';') ? row.split(';') : row.split(',');
+                    values = values.map(v => v.trim().replace(/^"|"$/g, ''));
+                    return { id: idx, ncm: values[0] || "", description: values[1] || "" };
+                }).filter(item => item.ncm.length > 2 && item.description.length > 2);
+                
+                results = [];
+                renderReviewTable();
+                setStep('review');
+            };
+            reader.readAsText(file);
+        }
+
+        // --- FORMATAÇÃO E HTML DAS TABELAS ---
+        const formatNCM = (ncm) => {
+            if (!ncm) return "---";
+            const clean = String(ncm).replace(/\D/g, '');
+            if (clean.length === 8) return `${clean.slice(0, 4)}.${clean.slice(4, 6)}.${clean.slice(6, 8)}`;
+            return clean || "---";
+        };
+
+        function renderReviewTable() {
+            document.getElementById('reviewCount').innerText = products.length;
+            document.getElementById('reviewCompanyLabel').innerText = currentConfig.company;
+            document.getElementById('reviewRouteLabel').innerText = `${currentConfig.origin} → ${currentConfig.dest}`;
+            
+            document.getElementById('reviewTableBody').innerHTML = products.map(p => `
+                <tr class="hover:bg-slate-50/50">
+                    <td class="p-6 font-mono font-black text-indigo-600 border-r text-center">${formatNCM(p.ncm)}</td>
+                    <td class="p-6 font-black text-slate-700 text-base">${p.description}</td>
+                </tr>
+            `).join('');
+        }
+
+        function buildTableHeaderHTML(isInd, icmsLbl) {
+            return `
+                <tr class="bg-slate-800 text-white font-black text-center text-[9px] uppercase tracking-widest">
+                    <th colspan="2" class="p-2 border-r border-slate-700">DADOS INICIAIS</th>
+                    <th class="p-2 border-r border-slate-700 bg-slate-700">UF</th>
+                    <th colspan="2" class="p-2 border-r border-slate-700 bg-indigo-900">ICMS</th>
+                    ${isInd ? '<th colspan="2" class="p-2 border-r border-slate-700 bg-orange-700">IPI</th>' : ''}
+                    <th class="p-2 border-r border-slate-700 bg-emerald-900">PIS</th>
+                    <th class="p-2 border-r border-slate-700 bg-emerald-900">COFINS</th>
+                    <th class="p-2 bg-slate-900">DIAGNÓSTICO</th>
+                </tr>
+                <tr class="bg-slate-50 text-slate-500 font-black border-b text-[8px] uppercase">
+                    <th class="p-3 border-r text-center w-[11%]">NCM</th>
+                    <th class="p-3 border-r ${isInd ? 'w-[14%]' : 'w-[20%]'}">Descrição</th>
+                    <th class="p-3 border-r text-center w-[6%]">DEST.</th>
+                    <th class="p-3 border-r text-center w-[6%]">CFOP</th>
+                    <th class="p-3 border-r text-center w-[9%]">${icmsLbl}</th>
+                    ${isInd ? '<th class="p-3 border-r text-center w-[6%]">CST</th><th class="p-3 border-r text-center w-[6%]">ALIQ</th>' : ''}
+                    <th class="p-3 border-r text-center w-[6%]">CST</th>
+                    <th class="p-3 border-r text-center w-[6%]">CST</th>
+                    <th class="p-3 text-center ${isInd ? 'w-[15%]' : 'w-[19%]'}">Veredito</th>
+                </tr>
+            `;
+        }
+
+        function buildTableBodyHTML(resArray, isInd) {
+            return resArray.map(r => {
+                const isConflict = String(r.audit_status).toUpperCase() !== 'OK';
+                return `
+                    <tr class="hover:bg-indigo-50/30 transition-colors group">
+                        <td class="p-3 font-mono font-black text-center border-r truncate ${isConflict ? 'bg-red-50 text-red-600' : 'text-slate-800'}">
+                            ${formatNCM(r.ncm)}
+                        </td>
+                        <td class="p-3 border-r truncate"><div class="font-black text-slate-800 uppercase leading-tight truncate">${r.description}</div></td>
+                        <td class="p-3 border-r text-center font-black text-slate-600 uppercase truncate">${r.dest}</td>
+                        <td class="p-3 border-r text-center font-black text-slate-400 truncate">${r.cfop}</td>
+                        <td class="p-3 border-r text-center font-black text-indigo-700 bg-indigo-50/20 truncate">${r.icms_cst}</td>
+                        ${isInd ? `
+                            <td class="p-3 border-r text-center font-black text-orange-700 bg-orange-50/20 truncate">${r.ipi_cst}</td>
+                            <td class="p-3 border-r text-center font-black text-orange-700 bg-orange-50/20 truncate">${r.ipi_aliq}</td>
+                        ` : ''}
+                        <td class="p-3 border-r text-center font-black text-emerald-800 bg-emerald-50/20 truncate">${r.pis_cst}</td>
+                        <td class="p-3 border-r text-center font-black text-emerald-800 bg-emerald-50/20 truncate">${r.cofins_cst}</td>
+                        <td class="p-3 text-center">
+                            <span class="px-2 py-1.5 rounded text-[8px] font-black border block w-full whitespace-normal leading-tight ${isConflict ? 'bg-red-50 border-red-200 text-red-600' : 'bg-emerald-50 border-emerald-200 text-emerald-700'}" title="${r.audit_status}">
+                                ${isConflict ? String(r.audit_status).toUpperCase() : 'OK'}
+                            </span>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // --- ORQUESTRAÇÃO DE LOTE E IA ---
+        window.toggleMinimizeProgress = () => {
+            isMinimized = !isMinimized;
+            const panel = document.getElementById('progressPanelInner');
+            const maxView = document.getElementById('progressMaximized');
+            const minView = document.getElementById('progressMinimized');
+            const icon = document.getElementById('minMaxIcon');
+            
+            if (isMinimized) {
+                panel.classList.add('opacity-70', 'scale-95', 'translate-y-4', 'translate-x-4');
+                maxView.classList.add('hidden');
+                minView.classList.remove('hidden');
+                minView.classList.add('flex');
+                icon.className = "fa-solid fa-expand";
+            } else {
+                panel.classList.remove('opacity-70', 'scale-95', 'translate-y-4', 'translate-x-4');
+                maxView.classList.remove('hidden');
+                minView.classList.remove('hidden'); 
+                minView.classList.remove('flex');
+                minView.classList.add('hidden');
+                icon.className = "fa-solid fa-compress";
+            }
+        };
+
+        window.stopAuditProcess = () => {
+            stopProcessingFlag = true;
+            showToast("Auditoria Interrompida.", "error");
+        };
+
+        const callGemini = async (product, oUf, dUf) => {
+            const destPdf = pdfDataByState[dUf];
+            const originPdf = (oUf !== dUf) ? pdfDataByState[oUf] : null;
+            const federalPdf = pdfDataByState['FEDERAL'];
+            const tipiPdf = pdfDataByState['TIPI'];
+
+            const systemPrompt = `Você é um Analista Fiscal Sênior especializado na legislação tributária do Brasil. 
+            Audite rigorosamente o produto com NCM ${product.ncm} e Descrição "${product.description}".
+            
+            REGRAS DE OURO: PRIORIZE A BASE LEGAL FORNECIDA!
+            1. VALIDAÇÃO: Verifique a TIPI ou a Legislação inserida na base. Se o NCM informado não for compatível com a descrição legal, é ERRO GRAVE.
+            2. SUBSTITUIÇÃO TRIBUTÁRIA (ST): Verifique obrigatoriamente se a descrição do produto se encaixa nas regras de ST da legislação do estado de DESTINO (${dUf}). Se o NCM for de ST, mas a descrição for diferente da lei, a operação NÃO TEM ST.
+            3. CFOP (Deduza você): Interna = 5.102 / ST = 5.405. Interestadual = 6.102 / ST = 6.403. (Ajuste p/ Indústria se for o caso).
+            4. ICMS: Simples Nacional = CSOSN (102, 500 etc). Lucro Presumido = CST (00, 60 etc).
+            5. PIS/COFINS: Consulte a base fornecida. Se Simples, 49.
+            6. IPI: Se Indústria (${currentConfig.isIndustry}), retorne CST e Aliq. Senão, "---".
+            7. VEREDITO:
+               - Se NCM e Descrição NÃO combinam ou não batem com a lei (TIPI/Excel importado): Retorne exatamente "Atenção: A descrição do produto e o NCM não batem com a lei. Sugerimos conferência."
+               - Se tudo for coerente: "OK".
+            
+            BASE DE DADOS FORNECIDA PELO USUÁRIO (TEXTO, EXCEL ou PDF anexado):
+            - FEDERAL: ${lawsByState['FEDERAL'] || "Base padrão"}
+            - TIPI: ${lawsByState['TIPI'] || "Base padrão"}
+            - ORIGEM (${oUf}): ${lawsByState[oUf] || "Base padrão"}
+            - DESTINO (${dUf}): ${lawsByState[dUf] || "Base padrão"}
+
+            Retorne APENAS um JSON: ncm_valid (original), audit_status (Veredito detalhado ou "OK"), cfop, icms_cst, ipi_cst, ipi_aliq, pis_cst, cofins_cst, legal_note.`;
+
+            const contents = [{ parts: [{ text: `Analise a operação de venda. Produto: "${product.description}". NCM Informado: ${product.ncm}. Rota: ${oUf} -> ${dUf}.` }] }];
+            
+            if (federalPdf) contents[0].parts.push({ inlineData: { mimeType: "application/pdf", data: federalPdf } });
+            if (tipiPdf) contents[0].parts.push({ inlineData: { mimeType: "application/pdf", data: tipiPdf } });
+            if (originPdf) contents[0].parts.push({ inlineData: { mimeType: "application/pdf", data: originPdf } });
+            if (destPdf) contents[0].parts.push({ inlineData: { mimeType: "application/pdf", data: destPdf } });
+
+            const payload = {
+                contents,
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                generationConfig: { responseMimeType: "application/json" }
+            };
+
+            // Para que o código funcione ao ser executado na sua máquina:
+            // Você precisa colocar a sua chave da API do Gemini na variável 'apiKey' no topo do script JS.
+            const apiEndpoint = apiKey ? 
+                `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}` : 
+                `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${typeof __firebase_config !== 'undefined' ? "dummy" : ""}`; 
+
+            let delay = 1000;
+            for (let i = 0; i < 5; i++) {
+                try {
+                    const response = await fetch(apiEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                    if (!response.ok) throw new Error("API Limit");
+                    const data = await response.json();
+                    return JSON.parse(data.candidates[0].content.parts[0].text);
+                } catch (err) {
+                    if (i === 4) throw err;
+                    await new Promise(r => setTimeout(r, delay));
+                    delay *= 2;
+                }
+            }
+        };
+
+        window.processBatch = async () => {
+            if(!currentConfig.company) {
+                showToast("Por favor, informe o Nome da Empresa no Perfil.", "error");
+                return;
+            }
+
+            document.getElementById('resultsRegimeLabel').innerText = `Empresa: ${currentConfig.company} | Regime: ${currentConfig.taxRegime.replace('-', ' ')}`;
+            
+            const thead = document.getElementById('resultsTableHead');
+            const icmsLbl = currentConfig.taxRegime === 'simples-nacional' ? 'CSOSN' : 'CST';
+            thead.innerHTML = buildTableHeaderHTML(currentConfig.isIndustry, icmsLbl);
+
+            const progressPanel = document.getElementById('progressPanel');
+            progressPanel.classList.remove('hidden');
+            
+            if (!isMinimized) toggleMinimizeProgress();
+            
+            stopProcessingFlag = false;
+            results = [];
+            
+            const origins = currentConfig.origin === 'TODOS' ? UFS.filter(u=>u!=='TODOS') : [currentConfig.origin];
+            const destinations = currentConfig.dest === 'TODOS' ? UFS.filter(u=>u!=='TODOS') : [currentConfig.dest];
+            
+            const totalSteps = products.length * origins.length * destinations.length;
+            let currentStep = 0;
+
+            for (const prod of products) {
+                for (const oUf of origins) {
+                    for (const dUf of destinations) {
+                        if (stopProcessingFlag) break;
+                        
+                        currentStep++;
+                        document.getElementById('progressCount').innerText = `Processando ${currentStep} / ${totalSteps}`;
+                        document.getElementById('progressMinText').innerText = `Auditando (${currentStep}/${totalSteps})`;
+                        document.getElementById('progressItemName').innerText = prod.description;
+                        document.getElementById('progressState').innerText = `${oUf} → ${dUf}`;
+                        document.getElementById('progressBar').style.width = `${(currentStep / totalSteps) * 100}%`;
+
+                        try {
+                            const audit = await callGemini(prod, oUf, dUf);
+                            results.push({ ...prod, ...audit, origin: oUf, dest: dUf });
+                        } catch (err) {
+                            results.push({ ...prod, audit_status: "ERRO NA CONSULTA", cfop: "---", origin: oUf, dest: dUf });
+                        }
+                        
+                        document.getElementById('resultsTableBody').innerHTML = buildTableBodyHTML(results, currentConfig.isIndustry);
+                        setStep('results'); 
+                    }
+                }
+            }
+            
+            progressPanel.classList.add('hidden');
+            if (isMinimized) toggleMinimizeProgress(); 
+            
+            if (!stopProcessingFlag) {
+                showToast("Auditoria Concluída com Sucesso!");
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        };
+
+        window.downloadFinalCSV = () => {
+            const icmsLabel = currentConfig.taxRegime === 'simples-nacional' ? "CSOSN" : "CST ICMS";
+            let headers = ["NCM Original", "Descricao", "CFOP", "UF Destino", icmsLabel];
+            if (currentConfig.isIndustry) headers.push("CST IPI", "Aliq IPI");
+            headers.push("CST PIS", "CST COFINS", "Veredito", "Base Legal");
+
+            const csvContent = [headers.join(";"), ...results.map(r => {
+                let row = [ formatNCM(r.ncm), `"${r.description}"`, r.cfop || "---", r.dest, r.icms_cst || "---" ];
+                if (currentConfig.isIndustry) row.push(r.ipi_cst || "---", r.ipi_aliq || "---");
+                row.push( r.pis_cst || "---", r.cofins_cst || "---", `"${r.audit_status}"`, `"${r.legal_note || ''}"` );
+                return row.join(";");
+            })].join("\n");
+
+            const blob = new Blob(["\ufeff" + csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.setAttribute("download", `auditoria_${currentConfig.company}_${currentConfig.dest}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        };
+    </script>
+</body>
+</html>
